@@ -1,18 +1,13 @@
 package app
 
-import (
-	"sync"
-	"task-tracker/internal/model"
-)
+import "task-tracker/internal/repository"
 
-// Application holds all dependencies (later MySQL & Redis clients will live here)
 type Application struct {
-	Mu    sync.RWMutex
-	Tasks []model.Task
+	TaskRepo *repository.TaskRepository
 }
 
-func NewApplication() *Application {
+func NewApplication(taskRepo *repository.TaskRepository) *Application {
 	return &Application{
-		Tasks: []model.Task{},
+		TaskRepo: taskRepo,
 	}
 }

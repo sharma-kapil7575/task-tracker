@@ -14,6 +14,9 @@ func SetupRoutes(a *app.Application) *http.ServeMux {
 	mux.HandleFunc("GET /health", handler.HealthCheck)
 	mux.HandleFunc("GET /tasks", taskHandler.GetTasks)
 	mux.HandleFunc("POST /tasks", taskHandler.CreateTask)
+	mux.HandleFunc("GET /tasks/{id}", taskHandler.GetTaskByID)
+	mux.HandleFunc("PUT /tasks/{id}", taskHandler.UpdateTask)
+	mux.HandleFunc("DELETE /tasks/{id}", taskHandler.DeleteTask)
 
 	return mux
 }

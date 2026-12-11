@@ -1,0 +1,11 @@
+# Environment variables (passwords & secrets)
+.env
+
+# Compiled binaries
+*.exe*
+__debug_bin*
+bin/
+
+# IDE & OS files
+.vscode/
+.DS_Store
