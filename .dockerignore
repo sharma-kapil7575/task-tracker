@@ -1,0 +1,6 @@
+.env
+.git
+.gitignore
+.vscode
+*.exe*
+__debug_bin*
