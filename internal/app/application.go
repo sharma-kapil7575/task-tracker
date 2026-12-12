@@ -3,11 +3,15 @@ package app
 import "task-tracker/internal/repository"
 
 type Application struct {
-	TaskRepo *repository.TaskRepository
+	TaskRepo  *repository.TaskRepository
+	UserRepo  *repository.UserRepository
+	JWTSecret string
 }
 
-func NewApplication(taskRepo *repository.TaskRepository) *Application {
+func NewApplication(taskRepo *repository.TaskRepository, userRepo *repository.UserRepository, jwtSecret string) *Application {
 	return &Application{
-		TaskRepo: taskRepo,
+		TaskRepo:  taskRepo,
+		UserRepo:  userRepo,
+		JWTSecret: jwtSecret,
 	}
 }

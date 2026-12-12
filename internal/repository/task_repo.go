@@ -19,26 +19,22 @@ func NewTaskRepository(db *sql.DB) *TaskRepository {
 	return &TaskRepository{db: db}
 }
 
-func (r *TaskRepository) GetAll(ctx context.Context, filter model.TaskFilter) ([]model.Task, error) {
+// GetAll fetches tasks belonging only to the authenticated userID, with optional filters and pagination.
+func (r *TaskRepository) GetAll(ctx context.Context, userID int64, filter model.TaskFilter) ([]model.Task, error) {
 	var queryBuilder strings.Builder
-	queryBuilder.WriteString(`SELECT id, title, completed, created_at, updated_at FROM tasks`)
+	queryBuilder.WriteString(`SELECT id, user_id, title, completed, created_at, updated_at FROM tasks WHERE user_id = ?`)
 
-	var conditions []string
-	var args []any
+	// userID is always the first condition so users only see their own tasks
+	args := []any{userID}
 
 	if filter.Completed != nil {
-		conditions = append(conditions, "completed = ?")
+		queryBuilder.WriteString(" AND completed = ?")
 		args = append(args, *filter.Completed)
 	}
 
 	if filter.Search != "" {
-		conditions = append(conditions, "title LIKE ?")
+		queryBuilder.WriteString(" AND title LIKE ?")
 		args = append(args, "%"+filter.Search+"%")
-	}
-
-	if len(conditions) > 0 {
-		queryBuilder.WriteString(" WHERE ")
-		queryBuilder.WriteString(strings.Join(conditions, " AND "))
 	}
 
 	queryBuilder.WriteString(" ORDER BY created_at DESC LIMIT ? OFFSET ?")
@@ -53,7 +49,7 @@ func (r *TaskRepository) GetAll(ctx context.Context, filter model.TaskFilter) ([
 	tasks := make([]model.Task, 0)
 	for rows.Next() {
 		var t model.Task
-		if err := rows.Scan(&t.ID, &t.Title, &t.Completed, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.Title, &t.Completed, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan task: %w", err)
 		}
 		tasks = append(tasks, t)
@@ -66,11 +62,12 @@ func (r *TaskRepository) GetAll(ctx context.Context, filter model.TaskFilter) ([
 	return tasks, nil
 }
 
-func (r *TaskRepository) GetByID(ctx context.Context, id int64) (model.Task, error) {
-	query := `SELECT id, title, completed, created_at, updated_at FROM tasks WHERE id = ?`
+// GetByID fetches a single task only if it belongs to userID.
+func (r *TaskRepository) GetByID(ctx context.Context, userID, id int64) (model.Task, error) {
+	query := `SELECT id, user_id, title, completed, created_at, updated_at FROM tasks WHERE id = ? AND user_id = ?`
 
 	var t model.Task
-	err := r.db.QueryRowContext(ctx, query, id).Scan(&t.ID, &t.Title, &t.Completed, &t.CreatedAt, &t.UpdatedAt)
+	err := r.db.QueryRowContext(ctx, query, id, userID).Scan(&t.ID, &t.UserID, &t.Title, &t.Completed, &t.CreatedAt, &t.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.Task{}, ErrTaskNotFound
 	}
@@ -81,10 +78,11 @@ func (r *TaskRepository) GetByID(ctx context.Context, id int64) (model.Task, err
 	return t, nil
 }
 
-func (r *TaskRepository) Create(ctx context.Context, title string) (model.Task, error) {
-	query := `INSERT INTO tasks (title, completed) VALUES (?, false)`
+// Create inserts a new task owned by userID.
+func (r *TaskRepository) Create(ctx context.Context, userID int64, title string) (model.Task, error) {
+	query := `INSERT INTO tasks (user_id, title, completed) VALUES (?, ?, false)`
 
-	res, err := r.db.ExecContext(ctx, query, title)
+	res, err := r.db.ExecContext(ctx, query, userID, title)
 	if err != nil {
 		return model.Task{}, fmt.Errorf("insert task: %w", err)
 	}
@@ -94,11 +92,12 @@ func (r *TaskRepository) Create(ctx context.Context, title string) (model.Task, 
 		return model.Task{}, fmt.Errorf("last insert id: %w", err)
 	}
 
-	return r.GetByID(ctx, id)
+	return r.GetByID(ctx, userID, id)
 }
 
-func (r *TaskRepository) Update(ctx context.Context, id int64, req model.UpdateTaskRequest) (model.Task, error) {
-	existing, err := r.GetByID(ctx, id)
+// Update modifies a task only if it belongs to userID.
+func (r *TaskRepository) Update(ctx context.Context, userID, id int64, req model.UpdateTaskRequest) (model.Task, error) {
+	existing, err := r.GetByID(ctx, userID, id)
 	if err != nil {
 		return model.Task{}, err
 	}
@@ -110,18 +109,19 @@ func (r *TaskRepository) Update(ctx context.Context, id int64, req model.UpdateT
 		existing.Completed = *req.Completed
 	}
 
-	query := `UPDATE tasks SET title = ?, completed = ? WHERE id = ?`
-	if _, err := r.db.ExecContext(ctx, query, existing.Title, existing.Completed, id); err != nil {
+	query := `UPDATE tasks SET title = ?, completed = ? WHERE id = ? AND user_id = ?`
+	if _, err := r.db.ExecContext(ctx, query, existing.Title, existing.Completed, id, userID); err != nil {
 		return model.Task{}, fmt.Errorf("update task: %w", err)
 	}
 
-	return r.GetByID(ctx, id)
+	return r.GetByID(ctx, userID, id)
 }
 
-func (r *TaskRepository) Delete(ctx context.Context, id int64) error {
-	query := `DELETE FROM tasks WHERE id = ?`
+// Delete removes a task only if it belongs to userID.
+func (r *TaskRepository) Delete(ctx context.Context, userID, id int64) error {
+	query := `DELETE FROM tasks WHERE id = ? AND user_id = ?`
 
-	res, err := r.db.ExecContext(ctx, query, id)
+	res, err := r.db.ExecContext(ctx, query, id, userID)
 	if err != nil {
 		return fmt.Errorf("delete task: %w", err)
 	}
