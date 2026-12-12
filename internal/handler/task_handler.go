@@ -26,7 +26,42 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 }
 
 func (h *TaskHandler) GetTasks(w http.ResponseWriter, r *http.Request) {
-	tasks, err := h.App.TaskRepo.GetAll(r.Context())
+	q := r.URL.Query()
+
+	filter := model.TaskFilter{
+		Search: strings.TrimSpace(q.Get("search")),
+		Limit:  10, // Default limit
+		Offset: 0,  // Default offset
+	}
+
+	if completedStr := q.Get("completed"); completedStr != "" {
+		completed, err := strconv.ParseBool(completedStr)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "completed must be true or false"})
+			return
+		}
+		filter.Completed = &completed
+	}
+
+	if limitStr := q.Get("limit"); limitStr != "" {
+		limit, err := strconv.Atoi(limitStr)
+		if err != nil || limit <= 0 || limit > 100 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limit must be between 1 and 100"})
+			return
+		}
+		filter.Limit = limit
+	}
+
+	if offsetStr := q.Get("offset"); offsetStr != "" {
+		offset, err := strconv.Atoi(offsetStr)
+		if err != nil || offset < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "offset must be 0 or greater"})
+			return
+		}
+		filter.Offset = offset
+	}
+
+	tasks, err := h.App.TaskRepo.GetAll(r.Context(), filter)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch tasks"})
 		return

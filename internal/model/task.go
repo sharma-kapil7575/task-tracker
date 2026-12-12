@@ -18,3 +18,11 @@ type UpdateTaskRequest struct {
 	Title     *string `json:"title,omitempty"`
 	Completed *bool   `json:"completed,omitempty"`
 }
+
+// TaskFilter represents the filtering options for retrieving tasks.
+type TaskFilter struct {
+	Completed *bool
+	Search    string
+	Limit     int
+	Offset    int
+}

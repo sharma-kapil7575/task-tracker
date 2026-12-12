@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"task-tracker/internal/model"
 )
 
@@ -18,10 +19,32 @@ func NewTaskRepository(db *sql.DB) *TaskRepository {
 	return &TaskRepository{db: db}
 }
 
-func (r *TaskRepository) GetAll(ctx context.Context) ([]model.Task, error) {
-	query := `SELECT id, title, completed, created_at, updated_at FROM tasks ORDER BY created_at DESC`
+func (r *TaskRepository) GetAll(ctx context.Context, filter model.TaskFilter) ([]model.Task, error) {
+	var queryBuilder strings.Builder
+	queryBuilder.WriteString(`SELECT id, title, completed, created_at, updated_at FROM tasks`)
 
-	rows, err := r.db.QueryContext(ctx, query)
+	var conditions []string
+	var args []any
+
+	if filter.Completed != nil {
+		conditions = append(conditions, "completed = ?")
+		args = append(args, *filter.Completed)
+	}
+
+	if filter.Search != "" {
+		conditions = append(conditions, "title LIKE ?")
+		args = append(args, "%"+filter.Search+"%")
+	}
+
+	if len(conditions) > 0 {
+		queryBuilder.WriteString(" WHERE ")
+		queryBuilder.WriteString(strings.Join(conditions, " AND "))
+	}
+
+	queryBuilder.WriteString(" ORDER BY created_at DESC LIMIT ? OFFSET ?")
+	args = append(args, filter.Limit, filter.Offset)
+
+	rows, err := r.db.QueryContext(ctx, queryBuilder.String(), args...)
 	if err != nil {
 		return nil, fmt.Errorf("query all tasks: %w", err)
 	}
